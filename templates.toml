@@ -1,0 +1,70 @@
+# Templates built by build_templates.py.
+#
+# Each [[template]] is layered over [defaults]:
+#   - storage / checksum_url: the template's value wins
+#   - [vm] tables: merged key by key, so a template lists only what differs
+#   - customize: the template's arguments are appended to the default list
+
+[defaults]
+# Proxmox storage for the OS disk, the EFI disk and the cloud-init drive.
+storage = "local-lvm"
+
+# Arguments given to `virt-customize -a <image>`. Leave the list empty to skip
+# the step.
+customize = [
+  "--install", "qemu-guest-agent",
+  "--run-command", "systemctl enable qemu-guest-agent",
+  # Clones must not share a machine-id, or they get the same DHCP lease.
+  "--run-command", "truncate -s 0 /etc/machine-id",
+  # "--update",  # also install pending package updates (slower)
+]
+
+# Options for `qm create`, each passed as --<key> <value>. {storage} and
+# {image} are replaced by the storage above and the downloaded image's path.
+# --name and --description (build date, source URL, checksum) are added by
+# the script. In a template, set a key to "" to drop it.
+[defaults.vm]
+ostype = "l26"
+memory = 2048
+net0 = "virtio,bridge=vmbr0"
+scsihw = "virtio-scsi-pci"
+scsi0 = "{storage}:0,import-from={image}"
+scsi1 = "{storage}:cloudinit"
+boot = "order=scsi0"
+bios = "ovmf"
+# OVMF keeps its EFI variables here; without one Proxmox uses a temporary disk.
+efidisk0 = "{storage}:1,efitype=4m,pre-enrolled-keys=0"
+agent = "enabled=1"
+tags = "template"
+
+
+[[template]]
+vmid = 9001
+name = "rocky-9-generic-amd64"
+url = "https://dl.rockylinux.org/pub/rocky/9/images/x86_64/Rocky-9-GenericCloud-Base.latest.x86_64.qcow2"
+checksum_url = "https://dl.rockylinux.org/pub/rocky/9/images/x86_64/Rocky-9-GenericCloud-Base.latest.x86_64.qcow2.CHECKSUM"
+# Rocky uses SELinux: files changed by virt-customize need their labels fixed.
+customize = ["--selinux-relabel"]
+
+[[template]]
+vmid = 9002
+name = "rocky-10-generic-amd64"
+url = "https://dl.rockylinux.org/pub/rocky/10/images/x86_64/Rocky-10-GenericCloud-Base.latest.x86_64.qcow2"
+checksum_url = "https://dl.rockylinux.org/pub/rocky/10/images/x86_64/Rocky-10-GenericCloud-Base.latest.x86_64.qcow2.CHECKSUM"
+customize = ["--selinux-relabel"]
+
+[[template]]
+vmid = 9010
+name = "debian-12-generic-amd64"
+url = "https://cloud.debian.org/images/cloud/bookworm/latest/debian-12-generic-amd64.qcow2"
+checksum_url = "https://cloud.debian.org/images/cloud/bookworm/latest/SHA512SUMS"
+
+[[template]]
+vmid = 9011
+name = "debian-13-generic-amd64"
+url = "https://cloud.debian.org/images/cloud/trixie/latest/debian-13-generic-amd64.qcow2"
+checksum_url = "https://cloud.debian.org/images/cloud/trixie/latest/SHA512SUMS"
+# Per-template overrides look like this:
+# [template.vm]
+# memory = 4096
+# cores = 2
